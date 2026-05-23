@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Intelligent CV Analyzer</title>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link href="{{ url_for('static', path='style.css') }}" rel="stylesheet">
+</head>
+<body>
+    <div class="container">
+        <header class="header">
+            <div class="header-content">
+                <h1 class="logo">
+                    <i class="fas fa-brain"></i>
+                    Intelligent CV Analyzer
+                </h1>
+                <p class="tagline">Automated Skill Extraction & Job Fit Evaluation</p>
+                <!-- Theme toggle -->
+                <div style="margin-top:8px; display:flex; justify-content:center; gap:8px;">
+                    <button id="themeToggle" class="theme-toggle" aria-label="Toggle theme">
+                        <i id="themeIcon" class="fas fa-moon"></i>
+                    </button>
+                </div>
+            </div>
+        </header>
+
+        <main class="main-content">
+            <section class="upload-section">
+                <div class="card">
+                    <h2><i class="fas fa-upload"></i> Upload CV</h2>
+                    <form action="/analyze" method="post" enctype="multipart/form-data" class="upload-form">
+                        <div class="form-group">
+                            <label for="cv_file">
+                                <i class="fas fa-file-upload"></i>
+                                Choose CV File (PDF, DOCX, TXT)
+                            </label>
+                            <input type="file" id="cv_file" name="cv_file" accept=".pdf,.docx,.txt" required>
+                        </div>
+                        
+                        <div class="form-group">
+                            <label for="job_type"><i class="fas fa-briefcase"></i> Job Position</label>
+                            <select id="job_type" name="job_type" required>
+                                <option value="data_scientist">Data Scientist</option>
+                                <option value="web_developer">Web Developer</option>
+                                <option value="software_tester">Software Tester</option>
+                            </select>
+                        </div>
+                        
+                        <div class="form-group">
+                            <label for="algorithm"><i class="fas fa-cogs"></i> Matching Algorithm</label>
+                            <select id="algorithm" name="algorithm">
+                                <option value="kmp">Knuth-Morris-Pratt (KMP)</option>
+                                <option value="rabin_karp">Rabin-Karp</option>
+                                <option value="brute_force">Brute Force</option>
+                            </select>
+                        </div>
+                        
+                        <button type="submit" class="analyze-btn">
+                            <i class="fas fa-search"></i>
+                            Analyze CV
+                        </button>
+                    </form>
+                </div>
+            </section>
+
+            {% if results %}
+            <section class="results-section">
+                <div class="card">
+                    <h2><i class="fas fa-chart-bar"></i> Analysis Results</h2>
+                    
+                    <div class="score-cards">
+                        <div class="score-card overall">
+                            <div class="score-circle">
+                                <span class="score">{{ results.scores.overall_score }}%</span>
+                            </div>
+                            <h3>Overall Match</h3>
+                            <p>Job: {{ results.job_title }}</p>
+                        </div>
+                        
+                        <div class="score-card mandatory">
+                            <div class="score-circle">
+                                <span class="score">{{ results.scores.mandatory_score }}%</span>
+                            </div>
+                            <h3>Mandatory Skills</h3>
+                            <p>{{ results.scores.mandatory_matched }}/{{ results.scores.total_mandatory }} matched</p>
+                        </div>
+                        
+                        <div class="score-card optional">
+                            <div class="score-circle">
+                                <span class="score">{{ results.scores.optional_score }}%</span>
+                            </div>
+                            <h3>Optional Skills</h3>
+                            <p>{{ results.scores.optional_matched }}/{{ results.scores.total_optional }} matched</p>
+                        </div>
+                    </div>
+
+                    <div class="keywords-analysis">
+                        <div class="keywords-column">
+                            <h3><i class="fas fa-check-circle success"></i> Matched Keywords ({{ results.matched_keywords|length }})</h3>
+                            <div class="keywords-list">
+                                {% for match in results.matched_keywords %}
+                                <span class="keyword-tag matched">
+                                    {{ match.keyword }} ({{ match.matches }})
+                                </span>
+                                {% endfor %}
+                            </div>
+                        </div>
+                        
+                        <div class="keywords-column">
+                            <h3><i class="fas fa-times-circle danger"></i> Missing Mandatory ({{ results.missing_mandatory|length }})</h3>
+                            <div class="keywords-list">
+                                {% for keyword in results.missing_mandatory %}
+                                <span class="keyword-tag missing">{{ keyword }}</span>
+                                {% endfor %}
+                            </div>
+                        </div>
+                        
+                        <div class="keywords-column">
+                            <h3><i class="fas fa-info-circle warning"></i> Missing Optional ({{ results.missing_optional|length }})</h3>
+                            <div class="keywords-list">
+                                {% for keyword in results.missing_optional %}
+                                <span class="keyword-tag optional-missing">{{ keyword }}</span>
+                                {% endfor %}
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="performance-metrics">
+                        <h3><i class="fas fa-tachometer-alt"></i> Performance Metrics</h3>
+                        <div class="metrics-grid">
+                            <div class="metric">
+                                <span class="metric-label">Algorithm</span>
+                                <span class="metric-value">{{ results.algorithm|upper }}</span>
+                            </div>
+                            <div class="metric">
+                                <span class="metric-label">Execution Time</span>
+                                <span class="metric-value">{{ results.performance.execution_time }} ms</span>
+                            </div>
+                            <div class="metric">
+                                <span class="metric-label">Character Comparisons</span>
+                                <span class="metric-value">{{ results.performance.total_comparisons }}</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+            {% endif %}
+
+            <section class="comparison-section">
+                <div class="card">
+                    <h2><i class="fas fa-balance-scale"></i> Algorithm Performance Comparison</h2>
+                    <p class="comparison-description">Compare the performance of all three string matching algorithms on sample data:</p>
+                    <button onclick="compareAlgorithms()" class="compare-btn">
+                        <i class="fas fa-chart-line"></i>
+                        Compare Algorithms
+                    </button>
+                    
+                    {% if comparison_results %}
+                    <div class="comparison-results">
+                        <h3>Performance Results</h3>
+                        {% for scenario, algos in comparison_results.items() %}
+                        <h4 style="margin-top:12px; text-transform:capitalize">{{ scenario.replace('_',' ') }}</h4>
+                        <div class="comparison-table">
+                            <table>
+                                <thead>
+                                    <tr>
+                                        <th>Algorithm</th>
+                                        <th>Execution Time (ms)</th>
+                                        <th>Character Comparisons</th>
+                                        <th>Patterns</th>
+                                        <th>Matches</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {% for algo, metrics in algos.items() %}
+                                    <tr>
+                                        <td><strong>{{ algo|upper }}</strong></td>
+                                        <td>{{ metrics.execution_time }}</td>
+                                        <td>{{ metrics.comparisons }}</td>
+                                        <td>{{ metrics.patterns_count }}</td>
+                                        <td>{{ metrics.matches }}</td>
+                                    </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                        {% endfor %}
+                    </div>
+                    {% endif %}
+                </div>
+            </section>
+
+            {% if error %}
+            <div class="error-message">
+                <i class="fas fa-exclamation-triangle"></i>
+                {{ error }}
+            </div>
+            {% endif %}
+        </main>
+    </div>
+
+    <script>
+        function compareAlgorithms() {
+            // Use the server-side compare endpoint
+            window.location.href = '/compare';
+        }
+
+        function setTheme(theme) {
+            if (theme === 'light') {
+                document.body.classList.add('light');
+            } else {
+                document.body.classList.remove('light');
+            }
+            const icon = document.getElementById('themeIcon');
+            if (icon) icon.className = theme === 'light' ? 'fas fa-sun' : 'fas fa-moon';
+            try { localStorage.setItem('theme', theme); } catch (e) {}
+        }
+
+        function toggleTheme() {
+            const isLight = document.body.classList.toggle('light');
+            setTheme(isLight ? 'light' : 'dark');
+        }
+
+        document.addEventListener('DOMContentLoaded', function() {
+            // initialize theme
+            const saved = (() => { try { return localStorage.getItem('theme'); } catch(e) { return null; } })();
+            if (saved) setTheme(saved);
+            else {
+                const prefersLight = window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches;
+                setTheme(prefersLight ? 'light' : 'dark');
+            }
+
+            const btn = document.getElementById('themeToggle');
+            if (btn) btn.addEventListener('click', toggleTheme);
+
+            const fileInput = document.getElementById('cv_file');
+            if (fileInput) {
+                fileInput.addEventListener('change', function(e) {
+                    const fileName = e.target.files[0]?.name || 'No file chosen';
+                    const label = this.previousElementSibling;
+                    if (label) label.innerHTML = `<i class="fas fa-file-upload"></i> ${fileName}`;
+                });
+            }
+        });
+    </script>
+</body>
+</html>
