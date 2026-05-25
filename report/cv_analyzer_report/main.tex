@@ -1,0 +1,254 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage{geometry}
+\geometry{margin=1in}
+\usepackage{graphicx}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{booktabs}
+\usepackage{tikz}
+\usetikzlibrary{shapes,arrows.meta,positioning}
+\usepackage[ruled,vlined]{algorithm2e}
+\usepackage{hyperref}
+\title{Intelligent CV Analyzer: Algorithm Comparison and Experimental Report}
+\author{CV Analyzer Project}
+\date{November 2025}
+
+\begin{document}
+\maketitle
+\begin{abstract}
+This report compares three string-matching algorithms (Brute-Force, Rabin--Karp and KMP) in the context
+of a simple Intelligent CV Analyzer. We benchmark small and large CV texts and single vs multi-keyword
+search modes, record execution time and character comparisons, and present charts and tables.
+Recommendations and discussion on trade-offs are provided.
+\end{abstract}
+
+\section{Introduction \& Problem Definition}
+Finding keywords in resumes (CVs) is a common building block in automated candidate screening. The
+task studied here is simple substring matching: given a CV text and a set of keywords, detect occurrences
+and compute simple match scores. The performance of substring search affects responsiveness and cost when
+processing many CVs or large files.
+
+Goals of this report:
+\begin{itemize}
+  \item Explain the algorithms and show pseudocode.
+  \item Describe system design and flow of the CV Analyzer.
+  \item Benchmark algorithms on small vs large CVs and single vs multiple keyword searches.
+  \item Provide analysis, trade-offs and a recommendation for practical use.
+\end{itemize}
+
+\section{System Design \& Flowchart}
+The system is a small FastAPI app that extracts text from uploaded CV files and runs keyword matching using
+one of three algorithms. The benchmarking harness independently executes the matching implementations
+and records execution time and character comparisons. Figure~\ref{fig:flowchart} shows the high-level flow.
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}[node distance=10mm, every node/.style={font=\small}]
+  \tikzset{flow/.style={rectangle,draw,rounded corners,align=center,minimum width=30mm,minimum height=6mm}}
+  \node[flow] (upload) {User uploads CV};
+  \node[flow, below=of upload] (extract) {Text extraction (PDF/DOCX/TXT)};
+  \node[flow, below=of extract] (choose) {Choose job type \& algorithm};
+  \node[flow, below=of choose] (match) {Run matching algorithm (Brute/RK/KMP)};
+  \node[flow, below=of match] (score) {Compute scores \& metrics};
+  \node[flow, below=of score] (result) {Return results (HTML)};
+  \draw[->, >=Stealth] (upload) -- (extract) -- (choose) -- (match) -- (score) -- (result);
+\end{tikzpicture}
+\caption{High-level flowchart of the CV Analyzer system.}
+\label{fig:flowchart}
+\end{figure}
+
+\section{Algorithm Explanation and Pseudocode}
+We describe each algorithm and provide pseudocode used in this project.
+
+\subsection{Brute-Force}
+Brute-Force checks every alignment; worst-case time $O(nm)$ for text length $n$ and pattern length $m$.
+\begin{algorithm}[H]
+ \SetAlgoLined
+ \KwIn{text, pattern}
+ \KwOut{matches, comparisons}
+ matches $\leftarrow 0$; comparisons $\leftarrow 0$
+ for $i \leftarrow 0$ to $n-m$ do
+   $j \leftarrow 0$
+   while $j < m$ do
+     comparisons $\leftarrow$ comparisons + 1
+     \If{text[i+j] $\neq$ pattern[j]}{break}
+     $j \leftarrow j + 1$
+   \If{$j == m$}{matches $\leftarrow$ matches + 1}
+ return matches, comparisons
+ \caption{Brute-Force matching}
+\end{algorithm}
+
+\subsection{Rabin--Karp}
+Rabin--Karp uses rolling hash to compare substrings quickly; expected $O(n+m)$ but hashing adds overhead and
+may be more expensive in pure Python implementations due to modulo arithmetic.
+\begin{algorithm}[H]
+ \SetAlgoLined
+ \KwIn{text, pattern, base, prime}
+ \KwOut{matches, comparisons}
+ Compute hash for pattern and initial text window; precompute $h=base^{m-1}\bmod prime$
+ for each window i in text do
+   comparisons $\leftarrow$ comparisons + 1
+   \If{hashes equal} {
+      verify by direct char comparison (increment comparisons per char)
+      if equal: matches++
+   }
+   update rolling hash for next window
+ return matches, comparisons
+ \caption{Rabin--Karp (rolling hash)}
+\end{algorithm}
+
+\subsection{Knuth--Morris--Pratt (KMP)}
+KMP precomputes a longest-prefix-suffix (LPS) table for the pattern and uses it to avoid re-checking characters,
+achieving $O(n+m)$ comparisons in the worst-case.
+\begin{algorithm}[H]
+ \SetAlgoLined
+ \KwIn{text, pattern}
+ \KwOut{matches, comparisons}
+ lps $\leftarrow$ computeLPS(pattern)
+ i $\leftarrow 0$; j $\leftarrow 0$; comparisons $\leftarrow 0$; matches $\leftarrow 0$
+ while i < n do
+   comparisons++
+   \If{pattern[j] == text[i]}{ i++; j++; }
+   \If{j == m}{ matches++; j = lps[j-1]; }
+   \ElseIf{ i < n \&\& pattern[j] != text[i]}{ j = (j != 0) ? lps[j-1] : i++ }
+ return matches, comparisons
+ \caption{KMP algorithm}
+\end{algorithm}
+
+\section{Implementation Details}
+The CV Analyzer is built with FastAPI for the web interface and uses `python-docx` and `PyPDF2` for document text extraction.
+The benchmark script (included in the project) reimplements the three search algorithms in Python and measures
+mean execution time (ms) and counted character comparisons for each scenario. The benchmark writes CSV and
+generates PNG charts located at \texttt{benchmark/results/}.
+
+\section{Experimental Results \& Comparative Analysis}
+Table~\ref{tab:results} summarizes the measurements (mean of 3 runs) for the four scenarios.
+
+\begin{table}[ht]
+\centering
+\caption{Summary of benchmark results (time in ms, comparisons as counted during search)}
+\label{tab:results}
+\begin{tabular}{llrrr}
+\toprule
+Scenario & Algorithm & Time (ms) & Comparisons \\
+\midrule
+Small (single) & Brute-Force & 0.056 & 190 \\
+ & Rabin--Karp & 0.144 & 181 \\
+ & KMP & 0.069 & 180 \\
+\midrule
+Small (multi, 10) & Brute-Force & 0.351 & 1891 \\
+ & Rabin--Karp & 1.229 & 1810 \\
+ & KMP & 0.637 & 1801 \\
+\midrule
+Large (single) & Brute-Force & 48.726 & 391{,}995 \\
+ & Rabin--Karp & 105.166 & 373{,}995 \\
+ & KMP & 54.965 & 362{,}000 \\
+\midrule
+Large (multi, 10) & Brute-Force & 380.315 & 3{,}963{,}919 \\
+ & Rabin--Karp & 1{,}090.385 & 3{,}797{,}921 \\
+ & KMP & 544.674 & 3{,}622{,}000 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Figures~\ref{fig:small_time}--\ref{fig:large_comp} show the charts produced by the benchmark script.
+\begin{figure}[ht]
+\centering
+\begin{subfigure}[b]{0.48\textwidth}
+  \centering
+  \includegraphics[width=\linewidth]{../benchmark/results/small_single_time_ms_mean.png}
+  \caption{Small (single) — Time}
+  \label{fig:small_time}
+\end{subfigure}
+\begin{subfigure}[b]{0.48\textwidth}
+  \centering
+  \includegraphics[width=\linewidth]{../benchmark/results/small_single_comparisons_mean.png}
+  \caption{Small (single) — Comparisons}
+  \label{fig:small_comp}
+\end{subfigure}
+\vskip\baselineskip
+\begin{subfigure}[b]{0.48\textwidth}
+  \centering
+  \includegraphics[width=\linewidth]{../benchmark/results/large_single_time_ms_mean.png}
+  \caption{Large (single) — Time}
+  \label{fig:large_time}
+\end{subfigure}
+\begin{subfigure}[b]{0.48\textwidth}
+  \centering
+  \includegraphics[width=\linewidth]{../benchmark/results/large_single_comparisons_mean.png}
+  \caption{Large (single) — Comparisons}
+  \label{fig:large_comp}
+\end{subfigure}
+\end{figure}
+
+\begin{figure}[ht]
+\centering
+\begin{subfigure}[b]{0.48\textwidth}
+  \centering
+  \includegraphics[width=\linewidth]{../benchmark/results/small_multi_time_ms_mean.png}
+  \caption{Small (multi) — Time}
+\end{subfigure}
+\begin{subfigure}[b]{0.48\textwidth}
+  \centering
+  \includegraphics[width=\linewidth]{../benchmark/results/small_multi_comparisons_mean.png}
+  \caption{Small (multi) — Comparisons}
+\end{subfigure}
+\vskip\baselineskip
+\begin{subfigure}[b]{0.48\textwidth}
+  \centering
+  \includegraphics[width=\linewidth]{../benchmark/results/large_multi_time_ms_mean.png}
+  \caption{Large (multi) — Time}
+\end{subfigure}
+\begin{subfigure}[b]{0.48\textwidth}
+  \centering
+  \includegraphics[width=\linewidth]{../benchmark/results/large_multi_comparisons_mean.png}
+  \caption{Large (multi) — Comparisons}
+\end{subfigure}
+\caption{Benchmark charts for small/large and single/multi scenarios}
+\end{figure}
+
+\section{Discussion: Trade-offs}
+Speed: On very small inputs all methods finish in sub-millisecond time; algorithmic differences are negligible.
+For large texts, KMP and Brute-Force are reasonably fast in this Python implementation; Rabin--Karp suffered
+higher wall-time due to hashing overhead.
+
+Accuracy and collisions: Rabin--Karp uses hashing and requires verification when hashes match. In our
+implementation we always verify, so correctness is maintained; ``collisions'' only affect performance (extra
+verifications) not correctness.
+
+Preprocessing: KMP has preprocessing cost $O(m)$ to build the LPS table; Rabin--Karp has $O(m)$ hash setup. For
+many-pattern searches, both approaches are sub-optimal: Aho--Corasick or specialized multi-pattern methods
+are recommended.
+
+Memory: All algorithms are low-memory; Rabin--Karp and KMP use small constant extra memory. Aho--Corasick uses
+more memory to store automata for many patterns.
+
+Recommendation: For practical single- or few-keyword extraction in Python, KMP is a robust choice: it gives
+competitive execution time and consistently low comparison counts. For very small workloads brute-force may
+be simpler and adequate. For many-keyword extraction consider implementing Aho--Corasick or using existing
+fast keyword-extraction libraries.
+
+\section{Conclusion \& Future Improvements}
+We implemented and compared three substring search algorithms for the CV Analyzer. Benchmarks show that
+KMP balances speed and low comparison counts in our Python experiments. Future work:
+\begin{itemize}
+  \item Add Aho--Corasick for multi-pattern matching and compare.
+  \item Benchmark using real-world CV files (PDF/DOCX) with extraction overhead included.
+  \item Optimize critical routines (C-extension or PyPy) for large-scale deployments.
+  \item Add unit tests and CI to ensure regression-free changes.
+\end{itemize}
+
+\section*{How to use this Overleaf project}
+Copy the folder \texttt{report/} into Overleaf and make sure to also upload the images from
+\texttt{benchmark/results/} (eight PNG files) to the Overleaf project (or keep the relative paths when
+uploading a full zip). Compile with pdfLaTeX.
+
+\vspace{4mm}
+\noindent\textbf{Files included:}
+\begin{itemize}
+  \item main.tex (this file)
+  \item Please include images from: ../benchmark/results/*.png
+\end{itemize}
+
+\end{document}
